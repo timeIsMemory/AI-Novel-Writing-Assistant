@@ -12,8 +12,22 @@ permissions:
 jobs:
   server-quality:
     runs-on: ubuntu-latest
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the complete pull request range
+        id: scope
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          range="$BASE_SHA...$HEAD_SHA"
+          git diff --shortstat "$range" | tee -a "$GITHUB_STEP_SUMMARY"
+          git diff --check "$range"
       - uses: pnpm/action-setup@v6
         with:
           version: 10.6.0
@@ -21,6 +35,28 @@ jobs:
         with:
           node-version: 24
           cache: pnpm
-      - run: pnpm install --frozen-lockfile
+      - id: dependencies
+        run: pnpm install --frozen-lockfile
+      - name: Validate the documentation manifest
+        id: docs
+        run: pnpm check:docs-manifest
       - name: Build, check contracts and verify the running API
+        id: delivery
         run: pnpm verify:delivery
+      - name: Run portable desktop and repository guard tests on Linux
+        id: guards
+        run: |
+          pnpm --filter @ai-novel/desktop build
+          pnpm test:release-guards
+      - name: Summarize checked revision and results
+        if: always()
+        run: |
+          {
+            printf '### 交付验证 · %s\n\n' "$GITHUB_SHA"
+            printf '| 检查 | 实际结果 |\n| --- | --- |\n'
+            printf '| PR 完整差异 | %s |\n' '${{ steps.scope.outcome }}'
+            printf '| 依赖安装 | %s |\n' '${{ steps.dependencies.outcome }}'
+            printf '| 文档清单 | %s |\n' '${{ steps.docs.outcome }}'
+            printf '| 架构、契约与 HTTP E2E | %s |\n' '${{ steps.delivery.outcome }}'
+            printf '| 桌面与仓库脚本 | %s |\n' '${{ steps.guards.outcome }}'
+          } >> "$GITHUB_STEP_SUMMARY"
