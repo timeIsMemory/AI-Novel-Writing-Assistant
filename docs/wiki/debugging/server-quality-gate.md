@@ -19,6 +19,13 @@
 - 自行使用 Prisma 写入夹具的测试文件，必须在导入 Prisma 以前设置独立临时数据库，并在测试启动钩子中应用迁移；不能只依赖外层门禁注入环境。单独执行 `node --test` 也须隔离。固定测试 ID 的唯一约束冲突首先检查路径与重复夹具，不能删除开发库记录或重置数据库来让测试通过。
 - PR 到 `beta/main`、推送 `beta` 以及桌面候选/正式打包流程都执行门禁。自动门禁不能替代 `beta` 的用户验收，也不授权发布或分支晋级。
 
+## Fork 的领域依赖检查
+
+`node server/scripts/quality/check-code-policy.cjs` 在原有代码检查中调用[领域依赖检查](../../../server/scripts/quality/domain-imports.cjs)。只检查 `server/src/**/domain/**/*.ts` 的直接运行时引用；先转译再读 AST，因此类型导入、注释和字符串示例不会被当成运行时依赖。覆盖静态导入、重导出、字面量 `require` 与动态 `import`；无法确定名称的模块加载会报错。这不是完整的传递依赖分析，现有子系统边界测试仍须保留。
+
+- 允许同一领域目录内部规则、`@ai-novel/shared/types/*` 契约、`zod` 和 `node:crypto`。数据库、HTTP、应用编排等外部实现应移到适配器或应用层。新增合法纯依赖也须单独评审并补[正反例](../../../server/tests/testInfrastructure/codePolicy.test.js)。
+- 历史例外只匹配“引用文件 → 规范化目标”的精确组合，不能放开整个模块。已有依赖移除或变更后同步删除失效条目；不得靠动态拼接、通配或扩大例外消除失败。
+
 ## 自启动 API 验收
 
 - Server Quality 工作流和本地都运行根目录 `pnpm verify:delivery`。构建和命令范围见[测试说明](../../architecture/testing.md)。桌面打包继续复用既有的服务端 `test:quality`，不因此启动 HTTP 验收。

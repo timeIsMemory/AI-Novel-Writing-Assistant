@@ -1,6 +1,7 @@
 const fs = require("node:fs");
 const path = require("node:path");
 const ts = require("typescript-legacy");
+const { inspectDomainImports, staleEdges } = require("./domain-imports.cjs");
 
 function inspectSource(source, filename = "source.ts") {
   const file = ts.createSourceFile(filename, source, ts.ScriptTarget.Latest, true);
@@ -49,7 +50,13 @@ function listSources(directory) {
 if (require.main === module) {
   const root = path.resolve(__dirname, "../../src");
   const files = listSources(root);
-  const errors = files.flatMap((file) => inspectSource(fs.readFileSync(file, "utf8"), path.relative(root, file)));
+  const used = new Set();
+  const errors = files.flatMap(file => {
+    const source = fs.readFileSync(file, "utf8");
+    const filename = path.relative(root, file);
+    return [...inspectSource(source, filename), ...inspectDomainImports(source, filename, used)];
+  });
+  errors.push(...staleEdges(used));
   if (errors.length) {
     console.error(errors.join("\n"));
     process.exitCode = 1;

@@ -74,6 +74,12 @@ pnpm ai:task check
 
 4. 获得明确授权后才 `git push -u origin HEAD` 并按目标创建 PR。按[原模板](../../../.github/pull_request_template.md)填写变更说明，补上验收证据、未覆盖风险及 AI/第三方来源。向上游贡献时遵守[贡献指南](../../../CONTRIBUTING.md)，不得代替用户同意 CLA。PR、合并、发布是不同操作。交接报告写明分支与提交、实际验证、遗留风险和下一步。
 
+## Fork 的 PR 检查
+
+本地任务卡不会上传。GitHub 上的 [Server Quality](../../../.github/workflows/server-quality.yml) 独立取 PR 基线和源提交，检查完整三点差异；依赖安装后检查文档、运行 `pnpm verify:delivery`，再在 Ubuntu 编译桌面端并执行 `pnpm test:release-guards`（包括任务卡回归）。报告显示实际检出的提交、各步骤的执行结果与跳过项。PR 测试检出的合并结果和源分支 HEAD 可能不同。直接推送 `beta` 的工作流没有 PR 基线，会跳过范围检查。
+
+`beta` 和 `main` 的必需检查选择所有 PR 都会触发的 `server-quality` 和 [`windows-publish-path`](../../../.github/workflows/windows-publish-path-verify.yml)。不要把仅特定路径触发的 Demo 或打包任务列为必需。保护策略在自己的 GitHub 仓库设置中维护，不由本地任务卡代替；修改任务名时同步核对规则。Windows 桌面路径检查与 Linux 保护套件不是同一组测试，后者包含真实符号链接断言，不要因本地权限不足删除断言。
+
 ## 示例与失败模式
 
 以跨窗口锁章为例：窗口 A 读完正文，窗口 B 锁章，A 的旧保存被拒绝，正文与同步任务数量不变；仅修改标题不应让基于原正文的正常保存失败。分别用[规则测试](../../../server/tests/chapterOptimisticConcurrency.test.js)、[并发写入测试](../../../server/tests/novelProduction/manualChapterSaveSqlite.test.js)和[重启读回](../../../server/tests/e2e/chapterEditingApi.test.js)作证，不用三个重复的 mock 断言。
